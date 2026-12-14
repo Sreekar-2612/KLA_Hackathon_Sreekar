@@ -32,7 +32,6 @@ def make_hexes(centers, size):
 def touches_box(hx, hy, size, x, y, w, h):
     dx = abs(hx - (x + w / 2.0))
     dy = abs(hy - (y + h / 2.0))
-
     if dx >= size + w / 2.0 + 1e-11:
         return False
     if dy >= HALF_SQRT3 * size + h / 2.0 + 1e-11:
@@ -58,12 +57,7 @@ def find_connected_components(boxes, size):
         x1, y1, w1, h1 = boxes[i]
         for j in range(i + 1, n):
             x2, y2, w2, h2 = boxes[j]
-            if (
-                x1 <= x2 + w2 + pad
-                and x2 <= x1 + w1 + pad
-                and y1 <= y2 + h2 + pad
-                and y2 <= y1 + h1 + pad
-            ):
+            if (x1 <= x2 + w2 + pad and x2 <= x1 + w1 + pad and y1 <= y2 + h2 + pad and y2 <= y1 + h1 + pad):
                 root_i, root_j = get_root(i), get_root(j)
                 if root_i != root_j:
                     parent[root_i] = root_j
