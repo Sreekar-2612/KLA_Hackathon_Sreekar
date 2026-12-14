@@ -12,7 +12,6 @@ from shapely.ops import unary_union
 SQRT3 = math.sqrt(3)
 HALF_SQRT3 = SQRT3 / 2.0
 
-
 def make_hexes(centers, size):
     if not centers:
         return []
@@ -28,8 +27,7 @@ def make_hexes(centers, size):
     rings = [[(x + dx, y + dy) for dx, dy in corners] for x, y in centers]
     return shapely.polygons(rings)
 
-
-def touches_box(hx, hy, size, x, y, w, h):
+def touching(hx, hy, size, x, y, w, h):
     dx = abs(hx - (x + w / 2.0))
     dy = abs(hy - (y + h / 2.0))
     if dx >= size + w / 2.0 + 1e-11:
@@ -50,9 +48,8 @@ def find_connected_components(boxes, size):
     def get_root(i):
         while parent[i] != i:
             parent[i] = parent[parent[i]]
-            i = parent[i]
+            i = parent[i]            
         return i
-
     for i in range(n):
         x1, y1, w1, h1 = boxes[i]
         for j in range(i + 1, n):
@@ -61,15 +58,12 @@ def find_connected_components(boxes, size):
                 root_i, root_j = get_root(i), get_root(j)
                 if root_i != root_j:
                     parent[root_i] = root_j
-
     groups = defaultdict(list)
     for idx, rect in enumerate(boxes):
         groups[get_root(idx)].append(rect)
-
     return list(groups.values())
 
-
-def find_touching_hexes(boxes, merged_area, safe_size, shift_x, shift_y, jump_dir):
+def touching_hexagons(boxes, merged_area, safe_size, shift_x, shift_y, move_direction):
     x_gap = 1.5 * safe_size
     y_gap = SQRT3 * safe_size
     half_h = HALF_SQRT3 * safe_size
@@ -81,14 +75,14 @@ def find_touching_hexes(boxes, merged_area, safe_size, shift_x, shift_y, jump_di
 
         for col in range(left_col, right_col + 1):
             hx = shift_x + col * x_gap
-            col_y = shift_y + (jump_dir * y_gap / 2.0 if col % 2 != 0 else 0.0)
+            col_y = shift_y + (move_direction * y_gap / 2.0 if col % 2 != 0 else 0.0)
 
             bottom_row = math.ceil((y - half_h - col_y) / y_gap - 1e-10)
             top_row = math.floor((y + h + half_h - col_y) / y_gap + 1e-10)
 
             for row in range(bottom_row, top_row + 1):
                 hy = col_y + row * y_gap
-                if touches_box(hx, hy, safe_size, x, y, w, h):
+                if touching(hx, hy, safe_size, x, y, w, h):
                     cells.add((col, row))
 
     if not cells:
@@ -96,47 +90,37 @@ def find_touching_hexes(boxes, merged_area, safe_size, shift_x, shift_y, jump_di
 
     raw_centers = []
     for col, row in sorted(cells):
-        hx = shift_x + col * x_gap
-        hy = shift_y + row * y_gap + (jump_dir * y_gap / 2.0 if col % 2 != 0 else 0.0)
+        hx = shift_x + col*x_gap
+        hy = shift_y + row* y_gap + (move_direction * y_gap / 2.0 if col % 2 != 0 else 0.0)
         raw_centers.append((hx, hy))
-
     shapes = make_hexes(raw_centers, safe_size)
     gains = shapely.area(shapely.intersection(shapes, merged_area))
-
     centers = []
     areas = []
     for pt, gain in zip(raw_centers, gains):
         if gain > 0:
             centers.append(pt)
             areas.append(float(gain))
-
     return centers, areas
-
 
 def compute_params(component, safe_size, goal, steps):
     ox = min(x for x, _, _, _ in component)
     oy = min(y for _, y, _, _ in component)
     local_boxes = [(x - ox, y - oy, w, h) for x, y, w, h in component]
     merged_area = unary_union([box(x, y, x + w, y + h) for x, y, w, h in local_boxes])
-
     x_gap = 1.5 * safe_size
     y_gap = SQRT3 * safe_size
     shifts = [(ix * x_gap / steps, iy * y_gap / steps) for ix in range(steps) for iy in range(steps)]
-
     mid_x = sum(x + w / 2.0 for x, _, w, _ in local_boxes) / len(local_boxes)
     mid_y = sum(y + h / 2.0 for _, y, _, h in local_boxes) / len(local_boxes)
     shifts.append((mid_x % (2.0 * x_gap), mid_y % y_gap))
-
     best_centers = []
     best_areas = []
     best_score = None
 
-    for jump_dir in (1, -1):
+    for move_direction in (1, -1):
         for shift_x, shift_y in shifts:
-            centers, areas = find_touching_hexes(
-                local_boxes, merged_area, safe_size, shift_x, shift_y, jump_dir
-            )
-
+            centers, areas = touching_hexagons(local_boxes, merged_area, safe_size, shift_x, shift_y, move_direction)
             if goal >= 100.0:
                 score = (len(centers), -sum(areas))
             else:
